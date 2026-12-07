@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -215,10 +216,15 @@ func TestTokenEndpoint(t *testing.T) {
 
 func TestAddWithURLAndHeaders(t *testing.T) {
 	data := bytes.Repeat([]byte("x"), 100_000)
+	// The download keeps running after the add request returns, so the
+	// handler runs on other goroutines while the test reads these.
+	var mu sync.Mutex
 	var gotCookie, gotUA, gotRef string
 	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		gotCookie, gotUA, gotRef = r.Header.Get("Cookie"), r.Header.Get("User-Agent"), r.Header.Get("Referer")
-		if gotCookie != "session=abc" {
+		mu.Unlock()
+		if r.Header.Get("Cookie") != "session=abc" {
 			http.Error(w, "login required", http.StatusForbidden)
 			return
 		}
@@ -239,9 +245,11 @@ func TestAddWithURLAndHeaders(t *testing.T) {
 	if c != 200 {
 		t.Fatalf("add: %d", c)
 	}
+	mu.Lock()
 	if gotCookie != "session=abc" || gotUA != "Mozilla/5.0 test" || gotRef != "https://panel.example/" {
 		t.Errorf("headers not passed: cookie=%q ua=%q ref=%q", gotCookie, gotUA, gotRef)
 	}
+	mu.Unlock()
 
 	for _, b := range []string{
 		`{"url":"file:///etc/passwd"}`,
