@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lanjut</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo">lanjut</span>
+    <span class="tag">Downloads that survive a dropped connection</span>
+  </div>
+  <span class="ver" id="ver"></span>
+</header>
+
+<main>
+  <form id="add" class="panel" autocomplete="off">
+    <label for="input">Link or “Copy as cURL” command</label>
+    <textarea id="input" rows="3" spellcheck="false" required
+      placeholder="https://example.com/backup.tar.gz&#10;or in DevTools ▸ Network: right-click the request ▸ Copy ▸ Copy as cURL"></textarea>
+    <div class="row">
+      <div class="field grow">
+        <label for="dir">Save to folder</label>
+        <input id="dir" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="conns">Connections</label>
+        <select id="conns">
+          <option>1</option><option>2</option><option>4</option>
+          <option selected>8</option><option>16</option><option>32</option>
+        </select>
+      </div>
+      <button type="submit" id="addBtn">Download</button>
+    </div>
+    <details>
+      <summary>More options</summary>
+      <div class="field">
+        <label for="sha">Expected SHA-256 (checked when the download finishes)</label>
+        <input id="sha" spellcheck="false" placeholder="optional">
+      </div>
+    </details>
+    <p class="msg" id="addMsg" role="alert"></p>
+  </form>
+
+  <section id="list" aria-live="polite"></section>
+  <p class="empty" id="empty">No downloads yet. Paste a link above to start.</p>
+</main>
+
+<template id="card">
+  <article class="card">
+    <div class="top">
+      <div class="name"></div>
+      <span class="pill"></span>
+    </div>
+    <div class="bar"><div class="segs"></div></div>
+    <div class="stats"></div>
+    <div class="err"></div>
+    <div class="path"></div>
+    <div class="actions">
+      <button class="toggle"></button>
+      <button class="link ghost">Update link</button>
+      <button class="remove ghost">Remove</button>
+    </div>
+    <form class="relink" hidden>
+      <label>New link or cURL command for the same file. Progress is kept.</label>
+      <textarea rows="2" spellcheck="false" required></textarea>
+      <div class="row">
+        <button type="submit">Save link</button>
+        <button type="button" class="cancel ghost">Cancel</button>
+      </div>
+      <p class="msg"></p>
+    </form>
+  </article>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>
