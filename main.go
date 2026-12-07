@@ -301,7 +301,13 @@ func cmdUI(args []string) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: server.New(m, defaultDownloadDir(), version).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	api := server.New(m, defaultDownloadDir(), version)
+	if tok, err := server.LoadOrCreateToken(filepath.Join(confDir, "lanjut", "extension-token")); err != nil {
+		fmt.Fprintln(os.Stderr, "warning: browser extension disabled:", err)
+	} else {
+		api.SetExtensionToken(tok)
+	}
+	srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

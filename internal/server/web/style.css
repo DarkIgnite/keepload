@@ -69,6 +69,8 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent); ou
 details { margin-top: 12px; }
 summary { cursor: pointer; color: var(--muted); }
 details .field { margin-top: 10px; }
+.hint { color: var(--muted); margin: 8px 0 0; }
+#token { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
 
 button {
   font: inherit; font-weight: 600;

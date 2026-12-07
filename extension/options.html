@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lanjut extension</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --text:#16181d; --muted:#646b78; --line:#e2e5ea; --accent:#2563eb; --ok:#15803d; --bad:#b91c1c; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111318; --panel:#1a1d24; --text:#e8eaee; --muted:#9aa1ad; --line:#2b2f38; --accent:#4f8cff; --ok:#4ade80; --bad:#f87171; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  label { display:block; font-weight:600; margin: 12px 0 6px; }
+  label.check { display:flex; gap:8px; align-items:center; font-weight:600; margin-top:0; }
+  input[type=text], input[type=password], input[type=number], select {
+    width:100%; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  input:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  .hint { color: var(--muted); margin: 6px 0 0; }
+  .row { display:flex; gap:12px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:8px; padding:8px 16px; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border-color:var(--line); }
+  #status { margin:0; }
+  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>lanjut</h1>
+  <p class="sub">Send downloads to lanjut, with your cookies, so they survive a dropped connection.</p>
+
+  <section>
+    <h2>Pair with lanjut</h2>
+    <p class="hint">Start lanjut, open its page, expand <b>Browser extension</b>, and copy the pairing code.</p>
+    <label for="token">Pairing code</label>
+    <input id="token" type="password" spellcheck="false" autocomplete="off">
+    <label for="server">lanjut address</label>
+    <input id="server" type="text" spellcheck="false">
+    <div class="row">
+      <button id="test" type="button" class="ghost">Test connection</button>
+      <p id="status" role="status"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Catch downloads</h2>
+    <label class="check"><input id="intercept" type="checkbox"> Send big browser downloads to lanjut automatically</label>
+    <label for="minSizeMB">Only files of at least (MB)</label>
+    <input id="minSizeMB" type="number" min="1" step="1">
+    <p class="hint">The browser keeps smaller files and files whose size it does not know yet.
+      Right-click any link and choose <b>Download with lanjut</b> to send it regardless.</p>
+  </section>
+
+  <section>
+    <h2>Where to save</h2>
+    <label for="dir">Folder</label>
+    <input id="dir" type="text" spellcheck="false" placeholder="lanjut’s default (your Downloads folder)">
+    <label for="connections">Connections</label>
+    <select id="connections">
+      <option value="0">lanjut’s default</option>
+      <option>1</option><option>2</option><option>4</option><option>8</option><option>16</option><option>32</option>
+    </select>
+  </section>
+
+  <div class="row"><button id="save" type="button">Save</button><span id="saved" class="hint"></span></div>
+</main>
+<script src="common.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

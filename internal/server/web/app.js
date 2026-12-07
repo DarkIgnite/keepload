@@ -221,6 +221,27 @@ $("#add").addEventListener("submit", async (e) => {
   refresh();
 });
 
+$("#ext").addEventListener("toggle", async (e) => {
+  if (!e.currentTarget.open || $("#token").value) return;
+  try {
+    const t = await api("GET", "/api/extension/token");
+    $("#token").value = t.enabled ? t.token : "unavailable (see the lanjut window)";
+  } catch (err) {
+    $("#token").value = err.message;
+  }
+});
+$("#copyToken").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  try {
+    await navigator.clipboard.writeText($("#token").value);
+  } catch {
+    $("#token").select();
+    document.execCommand("copy");
+  }
+  btn.textContent = "Copied";
+  setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+});
+
 (async () => {
   try {
     const s = await api("GET", "/api/settings");

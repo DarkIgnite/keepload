@@ -42,6 +42,19 @@
         <input id="sha" spellcheck="false" placeholder="optional">
       </div>
     </details>
+    <details id="ext">
+      <summary>Browser extension</summary>
+      <p class="hint">Install the lanjut extension for Chrome or Edge to send downloads here with
+        your cookies, so logged-in downloads work without “Copy as cURL”. Paste this pairing code
+        into the extension’s options. Keep it private: it lets its holder start downloads.</p>
+      <div class="row">
+        <div class="field grow">
+          <label for="token">Pairing code</label>
+          <input id="token" readonly spellcheck="false">
+        </div>
+        <button type="button" class="ghost" id="copyToken">Copy</button>
+      </div>
+    </details>
     <p class="msg" id="addMsg" role="alert"></p>
   </form>
 

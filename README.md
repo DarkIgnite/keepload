@@ -81,6 +81,30 @@ The cookies are saved in the download's `.lanjut` progress file so it can
 continue later. Treat that file like a password, and know that it is deleted
 when the download completes.
 
+### Browser extension
+
+The `extension/` folder is a Chrome / Edge extension that hands downloads to
+lanjut the way IDM does, with your cookies, Referer and User-Agent, so
+logged-in downloads (hosting-panel backups) work without the *Copy as cURL*
+steps.
+
+1. Open `chrome://extensions` (or `edge://extensions`), turn on
+   **Developer mode**, choose **Load unpacked**, and pick the `extension`
+   folder.
+2. Start lanjut, expand **Browser extension** on its page, and copy the
+   pairing code into the extension's options page (it opens on install).
+3. Right-click a link and choose **Download with lanjut**. To catch big
+   downloads automatically, turn on *Send big browser downloads to lanjut*
+   in the options (default threshold 100 MB). The browser keeps smaller
+   files, and files whose size it does not know.
+
+The pairing code is stored in your config folder
+(`%AppData%\lanjut\extension-token`, `~/.config/lanjut/` or
+`~/Library/Application Support/lanjut/`). Delete that file and restart lanjut
+to make a new one. Requests from the extension must carry it in the
+`X-Lanjut-Token` header; a wrong code is refused, and a web page can neither
+read the code nor use it. The extension does not run in private windows.
+
 ## How it works
 
 ```
@@ -118,6 +142,7 @@ Code layout:
 | `internal/curlimport` | parses *Copy as cURL* (bash, cmd and `$'…'` quoting) |
 | `internal/manager` | download list for the UI, persisted across restarts |
 | `internal/server` | local HTTP API and the embedded web UI |
+| `extension` | Chrome / Edge extension (Manifest V3) |
 | `main.go` | CLI |
 
 ## Limits
@@ -129,7 +154,7 @@ Code layout:
 - Only plain `GET` downloads; `POST` form downloads are not supported.
 - The web UI only listens on `127.0.0.1`, and it refuses requests from other
   websites (Host and Origin checks), so a page you visit cannot start
-  downloads.
+  downloads. Only the paired extension gets in, with its pairing code.
 
 ## Development
 
