@@ -40,9 +40,12 @@ chrome.action.onClicked.addListener(async () => {
   }
 });
 
-// Catch browser downloads, IDM style: cancel the browser's copy and hand the
-// link to Keepload. Downloads this extension started itself (the fallback
-// below) are left alone.
+// Catch browser downloads, IDM style. The browser's copy is paused, not
+// cancelled, while Keepload checks the link: some links work only once (game
+// server panels, for example), and the browser has already used it. If
+// Keepload cannot take the download, the browser's copy simply continues.
+// Downloads this extension started itself (the last-resort fallback) are
+// left alone.
 chrome.downloads.onCreated.addListener(async (item) => {
   const s = await getSettings();
   if (!s.intercept || !s.token) return;
@@ -57,18 +60,43 @@ chrome.downloads.onCreated.addListener(async (item) => {
     return;
   }
 
+  let paused = false;
   try {
-    await chrome.downloads.cancel(item.id);
-    await chrome.downloads.erase({ id: item.id });
-  } catch { /* already finished or gone */ }
+    await chrome.downloads.pause(item.id);
+    paused = true;
+  } catch { /* not pausable: it keeps going while we ask */ }
 
   try {
     await send(url, item.referrer, s);
   } catch (err) {
-    notify("Keepload could not take this download", err.message + "\nThe browser will download it instead.");
-    chrome.downloads.download({ url: item.url });
+    if (await keepInBrowser(item.id, paused)) {
+      notify("The browser keeps this download", err.message + "\nKeepload could not take it, so it continues in the browser.");
+    } else {
+      notify("Keepload could not take this download", err.message + "\nThe browser will try again.");
+      chrome.downloads.download({ url: item.url });
+    }
+    return;
   }
+  try {
+    await chrome.downloads.cancel(item.id);
+    await chrome.downloads.erase({ id: item.id });
+  } catch { /* already finished or gone */ }
 });
+
+// keepInBrowser lets the browser's own copy carry on. It reports false if
+// that copy is gone.
+async function keepInBrowser(id, paused) {
+  try {
+    const [d] = await chrome.downloads.search({ id });
+    if (!d) return false;
+    if (d.state === "complete") return true;
+    if (d.state !== "in_progress") return false;
+    if (paused || d.paused) await chrome.downloads.resume(id);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // send hands url to Keepload with the cookies, Referer and User-Agent the
 // browser would use, so downloads that need a login work there too.

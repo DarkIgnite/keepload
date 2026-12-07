@@ -28,6 +28,7 @@ function serverBase(s) {
 }
 
 function browserName() {
+  if (navigator.brave) return "Brave"; // Brave otherwise reports itself as Chrome
   const ua = navigator.userAgent;
   if (/Edg\//.test(ua)) return "Microsoft Edge";
   if (/OPR\//.test(ua)) return "Opera";
