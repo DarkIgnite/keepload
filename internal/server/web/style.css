@@ -37,11 +37,28 @@ body {
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 header {
-  display: flex; align-items: baseline; justify-content: space-between;
-  max-width: 920px; margin: 0 auto; padding: 28px 20px 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  max-width: 920px; margin: 0 auto; padding: 20px 20px 12px;
 }
-.brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.logo { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.mark { border-radius: 7px; }
+.logo { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tools button { padding: 6px 12px; }
+.total { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
+#add, #pairs .pair { margin-bottom: 12px; }
+#ext { margin-top: 12px; }
+#ext > summary { font-weight: 600; color: var(--text); }
+.steps { margin: 12px 0 0; padding-left: 20px; }
+.steps li { margin: 2px 0; }
+.manual { margin-top: 10px; }
+.hint { color: var(--muted); margin: 8px 0 0; }
+.pair { border-color: var(--accent); }
+.pair p { margin: 0 0 4px; }
+.pair small { color: var(--muted); word-break: break-all; }
+.empty img { opacity: .9; border-radius: 12px; }
+.empty p { margin: 6px 0; }
+[hidden] { display: none !important; }
 .tag, .ver { color: var(--muted); }
 main { max-width: 920px; margin: 0 auto; padding: 0 20px 48px; }
 

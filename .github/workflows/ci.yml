@@ -20,6 +20,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
+      - run: go build ./...
       - name: Test (with the race detector on Linux)
         shell: bash
         run: |

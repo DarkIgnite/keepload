@@ -3,21 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lanjut</title>
-<link rel="icon" href="data:,">
+<title>Keepload</title>
+<link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="brand">
-    <span class="logo">lanjut</span>
-    <span class="tag">Downloads that survive a dropped connection</span>
+    <img class="mark" src="icon.png" alt="" width="28" height="28">
+    <span class="logo">Keepload</span>
+    <span class="ver" id="ver"></span>
   </div>
-  <span class="ver" id="ver"></span>
+  <div class="tools">
+    <span class="total" id="total"></span>
+    <button type="button" class="ghost" id="pauseAll">Pause all</button>
+    <button type="button" class="ghost" id="resumeAll">Resume all</button>
+    <button type="button" id="showAdd">+ Add link</button>
+  </div>
 </header>
 
 <main>
-  <form id="add" class="panel" autocomplete="off">
+  <div id="pairs"></div>
+  <form id="add" class="panel" autocomplete="off" hidden>
     <label for="input">Link or “Copy as cURL” command</label>
     <textarea id="input" rows="3" spellcheck="false" required
       placeholder="https://example.com/backup.tar.gz&#10;or in DevTools ▸ Network: right-click the request ▸ Copy ▸ Copy as cURL"></textarea>
@@ -42,11 +49,22 @@
         <input id="sha" spellcheck="false" placeholder="optional">
       </div>
     </details>
-    <details id="ext">
-      <summary>Browser extension</summary>
-      <p class="hint">Install the lanjut extension for Chrome or Edge to send downloads here with
-        your cookies, so logged-in downloads work without “Copy as cURL”. Paste this pairing code
-        into the extension’s options. Keep it private: it lets its holder start downloads.</p>
+    <p class="msg" id="addMsg" role="alert"></p>
+  </form>
+
+  <details id="ext" class="panel">
+    <summary>Catch downloads from your browser</summary>
+    <ol class="steps">
+      <li>Install the Keepload extension in Chrome or Edge.</li>
+      <li>In the extension, click <b>Connect</b>.</li>
+      <li>Click <b>Allow</b> here when Keepload asks.</li>
+    </ol>
+    <p class="hint">After that, downloads you start in the browser show up here automatically, with
+      your login cookies, so they can resume. Right-click any link and choose
+      <b>Download with Keepload</b> to send it yourself.</p>
+    <details class="manual">
+      <summary>Pair manually with a code</summary>
+      <p class="hint">Paste this code into the extension’s options. Keep it private: it lets its holder start downloads.</p>
       <div class="row">
         <div class="field grow">
           <label for="token">Pairing code</label>
@@ -55,11 +73,14 @@
         <button type="button" class="ghost" id="copyToken">Copy</button>
       </div>
     </details>
-    <p class="msg" id="addMsg" role="alert"></p>
-  </form>
+  </details>
 
   <section id="list" aria-live="polite"></section>
-  <p class="empty" id="empty">No downloads yet. Paste a link above to start.</p>
+  <div class="empty" id="empty">
+    <img src="icon.png" alt="" width="56" height="56">
+    <p><b>No downloads yet</b></p>
+    <p>Start a download in your browser (with the extension connected), or click <b>+ Add link</b>.</p>
+  </div>
 </main>
 
 <template id="card">
@@ -74,6 +95,7 @@
     <div class="path"></div>
     <div class="actions">
       <button class="toggle"></button>
+      <button class="reveal ghost" hidden>Show in folder</button>
       <button class="link ghost">Update link</button>
       <button class="remove ghost">Remove</button>
     </div>

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ryanfadhila/lanjut/internal/engine"
-	"github.com/ryanfadhila/lanjut/internal/manager"
+	"github.com/DarkIgnite/keepload/internal/engine"
+	"github.com/DarkIgnite/keepload/internal/manager"
 )
 
 func newTestServer(t *testing.T) (*httptest.Server, string) {
@@ -29,7 +29,7 @@ func newTestServer(t *testing.T) (*httptest.Server, string) {
 }
 
 func TestAddAndFinish(t *testing.T) {
-	data := bytes.Repeat([]byte("lanjut!"), 300_000)
+	data := bytes.Repeat([]byte("keepload!"), 300_000)
 	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 	}))
@@ -254,7 +254,7 @@ func TestAddWithURLAndHeaders(t *testing.T) {
 }
 
 func TestLoadOrCreateToken(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "lanjut", "extension-token")
+	p := filepath.Join(t.TempDir(), "keepload", "extension-token")
 	a, err := LoadOrCreateToken(p)
 	if err != nil || len(a) < 32 {
 		t.Fatalf("create: %q %v", a, err)

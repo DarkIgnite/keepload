@@ -1,6 +1,7 @@
-/lanjut
-/lanjut.exe
+/keepload
+/keepload.exe
+/keepload-cli.exe
 /dist/
 *.part
-*.lanjut
-*.lanjut.tmp
+*.keepload
+*.keepload.tmp

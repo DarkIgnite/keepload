@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ryanfadhila/lanjut/internal/engine"
+	"github.com/DarkIgnite/keepload/internal/engine"
 )
 
 // Status of a download in the list.
@@ -190,12 +190,65 @@ func (m *Manager) startLocked(it *item) {
 	}()
 }
 
+// Get returns one download.
+func (m *Manager) Get(id string) (View, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, err := m.getLocked(id)
+	if err != nil {
+		return View{}, err
+	}
+	return m.viewLocked(it), nil
+}
+
+// PauseAll pauses every running download.
+func (m *Manager) PauseAll() {
+	m.mu.Lock()
+	running := []*item{}
+	for _, it := range m.items {
+		if it.cancel != nil {
+			it.WantsRun = false
+			running = append(running, it)
+		}
+	}
+	for _, it := range running {
+		m.stopLocked(it)
+	}
+	m.persistLocked()
+	m.mu.Unlock()
+}
+
+// ResumeAll starts every paused download. Failed ones are left alone, since
+// most need a new link.
+func (m *Manager) ResumeAll() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, it := range m.items {
+		if it.d != nil && it.cancel == nil && it.Status == StatusPaused {
+			m.startLocked(it)
+		}
+	}
+}
+
+// Activity reports how many downloads are running and their total speed.
+func (m *Manager) Activity() (running int, speed float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, it := range m.items {
+		if it.cancel != nil && it.d != nil {
+			running++
+			speed += it.d.Progress().Speed
+		}
+	}
+	return running, speed
+}
+
 // Pause stops a download; its progress is kept.
 func (m *Manager) Pause(id string) error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	it, err := m.getLocked(id)
 	if err != nil {
-		m.mu.Unlock()
 		return err
 	}
 	it.WantsRun = false

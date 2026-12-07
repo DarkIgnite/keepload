@@ -2,6 +2,7 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const cards = new Map(); // id -> card element
+let desktop = false;      // running inside the Keepload app window
 
 async function api(method, path, body) {
   const opts = { method, headers: {} };
@@ -78,6 +79,12 @@ function makeCard(d) {
       await api("DELETE", `/api/downloads/${d.id}${files ? "?files=1" : ""}`);
     } catch (err) { alert(err.message); }
     refresh();
+  });
+
+  $(".reveal", el).addEventListener("click", async () => {
+    try {
+      await api("POST", `/api/downloads/${d.id}/reveal`);
+    } catch (err) { alert(err.message); }
   });
 
   const relink = $(".relink", el);
@@ -160,6 +167,43 @@ function updateCard(el, d) {
   toggle.textContent = running ? "Pause" : (d.status === "error" ? "Retry" : "Resume");
   toggle.dataset.action = running ? "pause" : "resume";
   $(".link", el).hidden = d.status === "done";
+  $(".reveal", el).hidden = !desktop;
+}
+
+// Pairing requests from the browser extension wait for the user here.
+async function refreshPairs() {
+  let list = [];
+  try { list = await api("GET", "/api/pair"); } catch { /* keep the old view */ }
+  const box = $("#pairs");
+  const ids = new Set(list.map((p) => p.id));
+  for (const el of [...box.children]) if (!ids.has(el.dataset.id)) el.remove();
+  for (const p of list) {
+    if (box.querySelector(`[data-id="${p.id}"]`)) continue;
+    const el = document.createElement("div");
+    el.className = "panel pair";
+    el.dataset.id = p.id;
+    const text = document.createElement("p");
+    const who = document.createElement("b");
+    who.textContent = p.browser;
+    text.append(who, " wants to send its downloads to Keepload. Allow it only if you just clicked Connect in the Keepload extension.");
+    const small = document.createElement("small");
+    small.textContent = p.origin;
+    const row = document.createElement("div");
+    row.className = "row";
+    for (const [label, action, cls] of [["Allow", "approve", ""], ["Deny", "deny", "ghost"]]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      if (cls) b.className = cls;
+      b.addEventListener("click", async () => {
+        try { await api("POST", `/api/pair/${p.id}/${action}`); } catch (err) { alert(err.message); }
+        el.remove();
+      });
+      row.append(b);
+    }
+    el.append(text, small, row);
+    box.append(el);
+  }
 }
 
 async function refresh() {
@@ -167,16 +211,21 @@ async function refresh() {
   try {
     list = await api("GET", "/api/downloads");
   } catch {
-    document.title = "lanjut (disconnected)";
+    document.title = "Keepload (not running)";
+    $("#total").textContent = "Keepload is not running";
     return;
   }
   const active = list.filter((d) => d.status === "downloading");
   if (active.length) {
     const speed = active.reduce((a, d) => a + d.speed, 0);
-    document.title = `${fmtBytes(speed)}/s · lanjut`;
+    document.title = `${fmtBytes(speed)}/s · Keepload`;
+    $("#total").textContent = `${active.length} downloading · ${fmtBytes(speed)}/s`;
   } else {
-    document.title = "lanjut";
+    document.title = "Keepload";
+    $("#total").textContent = "";
   }
+  $("#pauseAll").hidden = !active.length;
+  $("#resumeAll").hidden = !list.some((d) => d.status === "paused");
   const section = $("#list");
   const seen = new Set();
   list.forEach((d, i) => {
@@ -195,6 +244,22 @@ async function refresh() {
   $("#empty").hidden = list.length > 0;
 }
 
+function toggleAdd(show) {
+  const form = $("#add");
+  form.hidden = show === undefined ? !form.hidden : !show;
+  $("#showAdd").textContent = form.hidden ? "+ Add link" : "Close";
+  if (!form.hidden) $("#input").focus();
+}
+$("#showAdd").addEventListener("click", () => toggleAdd());
+for (const [id, path] of [["#pauseAll", "/api/pause-all"], ["#resumeAll", "/api/resume-all"]]) {
+  $(id).addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    try { await api("POST", path); } catch (err) { alert(err.message); }
+    e.currentTarget.disabled = false;
+    refresh();
+  });
+}
+
 $("#add").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("#addBtn");
@@ -211,8 +276,9 @@ $("#add").addEventListener("submit", async (e) => {
     });
     $("#input").value = "";
     $("#sha").value = "";
-    localStorage.setItem("lanjut.dir", $("#dir").value);
-    localStorage.setItem("lanjut.conns", $("#conns").value);
+    toggleAdd(false);
+    localStorage.setItem("keepload.dir", $("#dir").value);
+    localStorage.setItem("keepload.conns", $("#conns").value);
   } catch (err) {
     msg.textContent = err.message;
   }
@@ -225,7 +291,7 @@ $("#ext").addEventListener("toggle", async (e) => {
   if (!e.currentTarget.open || $("#token").value) return;
   try {
     const t = await api("GET", "/api/extension/token");
-    $("#token").value = t.enabled ? t.token : "unavailable (see the lanjut window)";
+    $("#token").value = t.enabled ? t.token : "unavailable";
   } catch (err) {
     $("#token").value = err.message;
   }
@@ -245,11 +311,14 @@ $("#copyToken").addEventListener("click", async (e) => {
 (async () => {
   try {
     const s = await api("GET", "/api/settings");
-    $("#dir").value = localStorage.getItem("lanjut.dir") || s.default_dir;
+    $("#dir").value = localStorage.getItem("keepload.dir") || s.default_dir;
     $("#ver").textContent = s.version;
+    desktop = !!s.desktop;
   } catch { /* the list refresh shows the problem */ }
-  const conns = localStorage.getItem("lanjut.conns");
+  const conns = localStorage.getItem("keepload.conns");
   if (conns) $("#conns").value = conns;
   refresh();
+  refreshPairs();
   setInterval(refresh, 1000);
+  setInterval(refreshPairs, 1000);
 })();

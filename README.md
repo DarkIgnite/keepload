@@ -1,184 +1,174 @@
-# lanjut
+<p align="center"><img src="docs/icon.png" width="96" alt=""></p>
 
-**Downloads that survive a dropped connection.**
+<h1 align="center">Keepload</h1>
 
-`lanjut` (Indonesian for *"continue"*) is a small download manager for very
-large files: server backups, disk images, datasets. When a browser download of
-a 100 GB file dies because the Wi-Fi blinked, you usually start again from
-zero. lanjut keeps going.
+<p align="center"><b>A download manager for Windows that doesn't give up when your Wi-Fi does.</b></p>
 
-- **Waits out network drops.** Every connection retries on its own with
-  backoff, forever by default. When the network comes back, all connections
-  pick up within about a second.
-- **Survives restarts.** Progress is saved to disk every two seconds. Close the
-  app, crash it, or reboot, and the download continues from where it stopped.
-- **Fast.** It downloads 8 parts in parallel (up to 32), and connections that
-  finish early take over half of the slowest one's remaining range.
-- **Fixes expired links.** Signed download links often expire after an hour.
-  Paste a fresh link and the download continues, after lanjut checks that it
-  is still the same file (size and ETag).
-- **Works with logged-in downloads.** Paste a *Copy as cURL* command from your
-  browser and lanjut uses the same cookies and headers.
-- **Optional SHA-256 check** once the download is complete.
-- **Web UI and CLI** in one small binary with no dependencies, for Windows,
-  Linux and macOS.
+You're downloading a 100 GB server backup in the browser. The Wi-Fi drops for
+ten seconds, and the browser throws the download away. Keepload doesn't: it
+waits for the connection to come back and continues from the exact byte where
+it stopped, even after a crash or a reboot.
+
+## What you get
+
+- **Downloads from your browser show up in Keepload automatically**, just like
+  a torrent client. A small extension for Chrome and Edge hands them over, with
+  your login cookies, so downloads behind a login work too.
+- **Pause, resume and remove**, one by one or all at once.
+- **Survives network drops.** Each connection waits and retries by itself. When
+  the internet comes back, everything resumes within about a second.
+- **Survives restarts.** Close the app, crash it, or reboot: Keepload picks up
+  where it stopped.
+- **Fast.** Up to 32 connections per file, and connections that finish early
+  take over part of the slowest one's work.
+- **Expired links can be fixed.** If a temporary download link expires
+  halfway, paste a new one with **Update link**. Keepload checks it is the same
+  file and keeps the progress.
+- **Lives in the tray.** Closing the window keeps downloads running. It can
+  start with Windows.
 
 ## Install
 
-Download the binary for your system from the
-[Releases](../../releases) page. There is nothing to install: run it.
+### 1. The app
 
-Or build it yourself with Go 1.25 or newer:
+1. Download `keepload-…-windows-amd64.exe` from the
+   [latest release](../../releases/latest) and save it as `Keepload.exe`
+   wherever you like.
+2. Double-click it. The Keepload window opens and an icon appears in the tray
+   (next to the clock).
 
-```sh
-go install github.com/ryanfadhila/lanjut@latest
-```
+> Windows may show “Windows protected your PC” the first time, because the app
+> is not code-signed. Click **More info › Run anyway**.
 
-## Use
+### 2. The browser extension (Chrome or Edge)
 
-### Web UI
+1. Download `keepload-extension-….zip` from the same release and unzip it.
+2. Open `chrome://extensions` (or `edge://extensions`), turn on
+   **Developer mode**, click **Load unpacked**, and pick the unzipped folder.
+3. The Keepload setup page opens. With the app running, click **Connect**,
+   then click **Allow** in the Keepload window.
 
-Run `lanjut` (or double-click `lanjut.exe`). It opens
-`http://127.0.0.1:7878` in your browser. Keep the window open while
-downloading. Downloads that were running when you closed it continue the next
-time you start it.
+That's it. From now on, downloads you start in the browser go to Keepload.
+Right-click any link and choose **Download with Keepload** to send it yourself.
 
-Paste a link, choose a folder, and press **Download**. If the link stops
-working (403 / 404 / expired), press **Update link** on that download and paste
-a new one.
+In the extension's settings you can choose the minimum file size to catch
+(1 MB by default), whether to also catch downloads whose size isn't known yet
+(common for server backups), the save folder, and the number of connections.
+
+## Using it
+
+| To | Do this |
+| --- | --- |
+| Pause or continue a download | **Pause** / **Resume** on the download, or **Pause all** / **Resume all** at the top |
+| Fix a download whose link expired | **Update link**, then paste a fresh link or a *Copy as cURL* command |
+| Find the file | **Show in folder** |
+| Add a link by hand | **+ Add link** |
+| Close the window but keep downloading | Close it. Keepload stays in the tray |
+| Quit completely | Right-click the tray icon › **Quit Keepload** (progress is saved) |
+| Start Keepload with Windows | Right-click the tray icon › **Start with Windows** |
+
+### Without the extension: Copy as cURL
+
+For a download that needs a login: open DevTools (F12) › **Network**,
+right-click the download request › **Copy › Copy as cURL**, and paste it into
+**+ Add link**. Keepload uses the same cookies.
 
 ### Command line
 
+`keepload-cli` does the same from a terminal (on Linux and macOS this is the
+normal `keepload` binary):
+
 ```sh
-lanjut get https://example.com/backup.tar.gz
-lanjut get -o D:\Backups\ -c 16 https://example.com/backup.tar.gz
-lanjut get -sha256 9f86d08...  https://example.com/disk.img
+keepload-cli get https://example.com/backup.tar.gz
+keepload-cli get -o D:\Backups\ -c 16 -sha256 9f86d08… https://example.com/disk.img
+keepload-cli resume D:\Backups\disk.img.keepload
 ```
 
-Press **Ctrl+C** to pause. Run the same command again to continue, or use
-`lanjut resume <file>.lanjut`.
-
-| Option | Meaning |
-| --- | --- |
-| `-o path` | file or folder to save to (default: current folder) |
-| `-c n` | parallel connections (default 8) |
-| `-H "Name: value"` | extra request header, can repeat |
-| `-curl file` | read the link and headers from a saved *Copy as cURL* command (`-` = stdin) |
-| `-sha256 hex` | verify the finished file |
-| `-retries n` | give up after n failed attempts in a row (default: never) |
-
-### Downloads that need a login
-
-Many hosting panels only let you download a backup while you are logged in.
-To take that session with you:
-
-1. Start the download in the browser, then cancel it.
-2. Open DevTools (F12), go to **Network**, and right-click the download request.
-3. Choose **Copy > Copy as cURL** (bash or cmd both work).
-4. Paste it into lanjut.
-
-The cookies are saved in the download's `.lanjut` progress file so it can
-continue later. Treat that file like a password, and know that it is deleted
-when the download completes.
-
-### Browser extension
-
-The `extension/` folder is a Chrome / Edge extension that hands downloads to
-lanjut the way IDM does, with your cookies, Referer and User-Agent, so
-logged-in downloads (hosting-panel backups) work without the *Copy as cURL*
-steps.
-
-1. Open `chrome://extensions` (or `edge://extensions`), turn on
-   **Developer mode**, choose **Load unpacked**, and pick the `extension`
-   folder.
-2. Start lanjut, expand **Browser extension** on its page, and copy the
-   pairing code into the extension's options page (it opens on install).
-3. Right-click a link and choose **Download with lanjut**. To catch big
-   downloads automatically, turn on *Send big browser downloads to lanjut*
-   in the options (default threshold 100 MB). The browser keeps smaller
-   files, and files whose size it does not know.
-
-The pairing code is stored in your config folder
-(`%AppData%\lanjut\extension-token`, `~/.config/lanjut/` or
-`~/Library/Application Support/lanjut/`). Delete that file and restart lanjut
-to make a new one. Requests from the extension must carry it in the
-`X-Lanjut-Token` header; a wrong code is refused, and a web page can neither
-read the code nor use it. The extension does not run in private windows.
+Press Ctrl+C to pause and run the same command again to continue. Run
+`keepload-cli help` for all options.
 
 ## How it works
 
 ```
-             probe: GET Range: bytes=0-0
-  link ───────────────────────────────────►  size, ETag, Range support?
-                                                │
-   ┌────────────────────────────────────────────┘
-   ▼
-  file.part  (pre-sized; sparse on NTFS so no 100 GB zero-fill)
-  ├── segment 0  ██████████░░░░░░   ◄── connection 1  Range: bytes=…
-  ├── segment 1  ████████████████   (done: its connection splits the
-  ├── segment 2  ███████░░░░░░░░░    largest remaining segment and helps)
+browser ──extension──► Keepload app (tray + window)
+                         │  local API on 127.0.0.1:7878
+                         ▼
+             probe: GET  Range: bytes=0-0  → size, ETag, resumable?
+                         │
+  file.part  (pre-sized; sparse on NTFS, so no 100 GB zero-fill first)
+  ├── range 0  ██████████░░░░░░  ◄── connection 1   Range: bytes=…
+  ├── range 1  ████████████████  (finished: its connection splits the
+  ├── range 2  ███████░░░░░░░░░   largest remaining range and helps)
   └── …
-  file.lanjut   (JSON: link, headers, size, ETag, segment positions)
+  file.keepload  (JSON: link, headers, size, ETag, range positions)
 ```
 
-- **Saving progress safely.** Positions are copied, then the data file is
-  `fsync`ed, then the state is written atomically (temp file + rename). Saved
-  progress never counts a byte that is not on disk, so a crash at any moment
-  costs at most a couple of seconds of downloading.
-- **Hung connections.** A dropped Wi-Fi often leaves a TCP connection open with
-  nothing arriving. A per-connection watchdog closes it after 30 s without data,
-  and the connection retries.
-- **Changed files.** Every response is checked against the expected range,
-  total size and ETag. If the server now has a different file, lanjut stops
-  instead of mixing two files into one.
-- **Range splitting.** Each write reserves its byte range before writing, so
-  splitting a segment can never hand the same bytes to two connections.
+- **Progress is saved safely.** Positions are copied, the data is flushed to
+  disk (`fsync`), then the progress file is replaced atomically. Saved progress
+  never counts a byte that isn't on disk, so a crash costs at most a couple of
+  seconds of downloading.
+- **Stalled connections are caught.** A dropped Wi-Fi often leaves a
+  connection open with nothing arriving. A watchdog reopens it after 30 seconds
+  of silence.
+- **Files never get mixed up.** Every response is checked against the expected
+  range, size and ETag. If the server now serves a different file, Keepload
+  stops instead of stitching two files together.
+- **Range splitting is race-free.** Each write reserves its bytes first, so a
+  split can never give the same bytes to two connections.
+- **Only your own browser can talk to it.** The API listens on `127.0.0.1`
+  only, checks `Host` and `Origin` so websites can't start downloads, and the
+  extension gets its token only after you click **Allow** in the app.
 
-Code layout:
-
-| Path | What |
+| Code | What it does |
 | --- | --- |
-| `internal/engine` | probing, segments, retries, state, resume |
-| `internal/curlimport` | parses *Copy as cURL* (bash, cmd and `$'…'` quoting) |
-| `internal/manager` | download list for the UI, persisted across restarts |
-| `internal/server` | local HTTP API and the embedded web UI |
-| `extension` | Chrome / Edge extension (Manifest V3) |
-| `main.go` | CLI |
+| `internal/engine` | probing, ranges, retries, progress file, resume |
+| `internal/manager` | the download list, kept across restarts |
+| `internal/server` | local API, extension pairing, and the UI (`web/`) |
+| `internal/desktop` | Windows window (WebView2), tray icon, start with Windows |
+| `internal/curlimport` | reads *Copy as cURL* commands (bash and cmd styles) |
+| `extension/` | the Chrome/Edge extension |
 
 ## Limits
 
-- **The server has to support HTTP Range requests** to resume. Nearly all file
-  hosts, CDNs and S3-style storage do. If a server does not, lanjut warns you,
-  and a dropped connection restarts that download from zero. No tool can avoid
-  this.
-- Only plain `GET` downloads; `POST` form downloads are not supported.
-- The web UI only listens on `127.0.0.1`, and it refuses requests from other
-  websites (Host and Origin checks), so a page you visit cannot start
-  downloads. Only the paired extension gets in, with its pairing code.
+- **The server must support resuming (HTTP Range requests).** Almost every file
+  host, CDN and cloud storage does. If one doesn't, Keepload says so, and a
+  dropped connection restarts that download from zero. No tool can avoid that.
+- Only normal (GET) downloads. Downloads started by submitting a form (POST)
+  stay in the browser.
+- The progress file holds the cookies of downloads that need a login, until the
+  download finishes. Treat it like a password.
+- The window needs the Microsoft Edge WebView2 runtime, which comes with
+  Windows 10 and 11. Without it, Keepload opens in your browser instead.
 
-## Development
+## Building
+
+Requires Go 1.26 or newer.
 
 ```sh
-go test ./...        # includes simulated drops, stalls, outages and restarts
-go build .
+go test ./...                                      # includes simulated drops, stalls, outages and restarts
+go build -ldflags "-H=windowsgui" -o keepload.exe .  # the Windows app
+go build -o keepload-cli.exe .                       # the same with a console, for the terminal
+go run ./tools/genicon                             # redraw the icons
 ```
 
 The engine tests run against a fake server that cuts connections at random,
-stalls them, goes offline, expires links and swaps the file, and they check
-the result byte for byte.
+stalls them, goes offline, expires links and swaps the file. Every result is
+checked byte for byte.
 
 ## Bahasa Indonesia
 
-`lanjut` adalah download manager untuk file besar (misalnya backup server
-100 GB). Kalau WiFi putus, download tidak gagal: setiap koneksi menunggu dan
-mencoba lagi sendiri, lalu lanjut begitu internet kembali. Kalau aplikasi
-ditutup atau laptop mati, progres tetap tersimpan dan download lanjut dari
-posisi terakhir. Link yang kedaluwarsa bisa diganti tanpa mengulang dari nol,
-dan download yang butuh login bisa memakai *Copy as cURL* dari DevTools
-browser.
+Keepload adalah download manager untuk Windows. Kalau WiFi putus di tengah
+download file besar (misalnya backup server 100 GB), download tidak hilang:
+Keepload menunggu internet kembali lalu lanjut dari posisi terakhir, bahkan
+setelah aplikasi ditutup atau laptop restart.
 
-Jalankan `lanjut.exe` untuk membuka tampilan web, atau
-`lanjut get <link>` di terminal.
+**Cara pakai singkat:**
+1. Jalankan `Keepload.exe`. Jendela Keepload muncul dan ikonnya ada di tray.
+2. Pasang extension di Chrome/Edge: buka `chrome://extensions`, nyalakan
+   **Developer mode**, klik **Load unpacked**, pilih folder extension.
+3. Klik **Connect** di halaman extension, lalu **Allow** di Keepload.
+4. Selesai. Download apa pun dari browser otomatis masuk ke Keepload, dan bisa
+   di-pause, resume, atau hapus.
 
 ## License
 

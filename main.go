@@ -1,4 +1,4 @@
-// Command lanjut is a download manager that keeps going when the network
+// Command keepload is a download manager that keeps going when the network
 // drops: parallel connections, automatic retries, and resume after restarts.
 package main
 
@@ -11,31 +11,30 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/ryanfadhila/lanjut/internal/curlimport"
-	"github.com/ryanfadhila/lanjut/internal/engine"
-	"github.com/ryanfadhila/lanjut/internal/manager"
-	"github.com/ryanfadhila/lanjut/internal/server"
+	"github.com/DarkIgnite/keepload/internal/curlimport"
+	"github.com/DarkIgnite/keepload/internal/desktop"
+	"github.com/DarkIgnite/keepload/internal/engine"
+	"github.com/DarkIgnite/keepload/internal/manager"
+	"github.com/DarkIgnite/keepload/internal/server"
 )
 
 // version is set at build time with -ldflags "-X main.version=v1.2.3".
 var version = "dev"
 
-const usage = `lanjut %s — downloads that survive a dropped connection
+const usage = `Keepload %s — downloads that survive a dropped connection
 
 Usage:
-  lanjut                       open the web UI (same as "lanjut ui")
-  lanjut ui [-addr host:port] [-no-open]
-  lanjut get [options] <link>  download in this terminal
-  lanjut resume <file.lanjut>  continue a download from its progress file
-  lanjut version
+  keepload                         open the app (window + tray icon)
+  keepload --background            start in the tray without a window
+  keepload get [options] <link>    download in this terminal
+  keepload resume <file.keepload>  continue a download from its progress file
+  keepload version
 
 Options for get:
   -o path        file or folder to save to (default: current folder)
@@ -51,20 +50,24 @@ Press Ctrl+C to pause; run the same command again to continue.
 
 func main() {
 	args := os.Args[1:]
-	cmd := "ui"
+	cmd := "app"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
 	}
+	gui := !hasConsole()
+	if cmd != "app" && cmd != "ui" {
+		attachConsole() // so the GUI build still prints when run from a terminal
+	}
 	var err error
 	switch cmd {
-	case "ui":
-		err = cmdUI(args)
+	case "app", "ui":
+		err = cmdApp(args)
 	case "get":
 		err = cmdGet(args)
 	case "resume":
 		err = cmdResume(args)
 	case "version", "--version":
-		fmt.Println("lanjut", version)
+		fmt.Println("keepload", version)
 	case "help", "-h", "--help":
 		fmt.Printf(usage, version)
 	default:
@@ -73,6 +76,9 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
+		if gui && (cmd == "app" || cmd == "ui") {
+			errorBox("Keepload could not start:\n\n" + err.Error())
+		}
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
@@ -133,7 +139,7 @@ func cmdGet(args []string) error {
 	case len(pos) == 1:
 		req.URL, req.Header = pos[0], http.Header{}
 	default:
-		return errors.New(`give one link, or -curl <file> (see "lanjut help")`)
+		return errors.New(`give one link, or -curl <file> (see "keepload help")`)
 	}
 	for _, h := range headers {
 		k, v, ok := strings.Cut(h, ":")
@@ -146,7 +152,7 @@ func cmdGet(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	cfg := engine.Config{Connections: *conns, MaxRetries: *retries, UserAgent: "lanjut/" + version}
+	cfg := engine.Config{Connections: *conns, MaxRetries: *retries, UserAgent: "keepload/" + version}
 	fmt.Println("Checking the link…")
 	d, err := engine.Open(ctx, req, cfg)
 	if err != nil {
@@ -157,13 +163,13 @@ func cmdGet(args []string) error {
 
 func cmdResume(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: lanjut resume <file.lanjut>")
+		return errors.New("usage: keepload resume <file.keepload>")
 	}
 	path := args[0]
 	if !strings.HasSuffix(path, engine.StateSuffix) {
 		path += engine.StateSuffix
 	}
-	d, err := engine.Load(path, engine.Config{UserAgent: "lanjut/" + version})
+	d, err := engine.Load(path, engine.Config{UserAgent: "keepload/" + version})
 	if err != nil {
 		return err
 	}
@@ -197,12 +203,12 @@ func runInTerminal(ctx context.Context, d *engine.Download) error {
 				fmt.Printf("Done: %s (%s)\n", p.Path, humanBytes(p.Size))
 				return nil
 			case errors.Is(err, context.Canceled):
-				fmt.Printf("Paused at %s. Run the same command again, or:\n  lanjut resume %q\n",
+				fmt.Printf("Paused at %s. Run the same command again, or:\n  keepload resume %q\n",
 					humanBytes(d.Progress().Downloaded), d.StatePath())
 				return nil
 			default:
 				if errors.Is(err, engine.ErrRemoteChanged) || isHTTPError(err) {
-					fmt.Fprintf(os.Stderr, "Progress is saved. With a fresh link for the same file, run:\n  lanjut get -o %q <new link>\n", d.Path())
+					fmt.Fprintf(os.Stderr, "Progress is saved. With a fresh link for the same file, run:\n  keepload get -o %q <new link>\n", d.Path())
 				}
 				return err
 			}
@@ -264,10 +270,11 @@ func humanDuration(s float64) string {
 	return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
 }
 
-func cmdUI(args []string) error {
-	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
+func cmdApp(args []string) error {
+	fs := flag.NewFlagSet("app", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:7878", "")
-	noOpen := fs.Bool("no-open", false, "")
+	background := fs.Bool("background", false, "")
+	fs.BoolVar(background, "no-open", false, "") // older name
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -276,59 +283,76 @@ func cmdUI(args []string) error {
 		return err
 	}
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return errors.New("the UI only listens on this computer (127.0.0.1 or localhost)")
+		return errors.New("Keepload only listens on this computer (127.0.0.1 or localhost)")
 	}
 	url := "http://" + *addr
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		if alreadyRunning(url) {
-			fmt.Println("lanjut is already running at", url)
-			if !*noOpen {
-				openBrowser(url)
+			// One Keepload at a time: bring the running one to the front.
+			if !*background {
+				showRunning(url)
 			}
 			return nil
 		}
-		return err
+		return fmt.Errorf("cannot start on %s: %w", *addr, err)
 	}
 
 	confDir, err := os.UserConfigDir()
 	if err != nil {
 		return err
 	}
-	m, err := manager.New(filepath.Join(confDir, "lanjut", "downloads.json"),
-		engine.Config{UserAgent: "lanjut/" + version})
+	m, err := manager.New(filepath.Join(confDir, "keepload", "downloads.json"),
+		engine.Config{UserAgent: "keepload/" + version})
 	if err != nil {
 		return err
 	}
 	api := server.New(m, defaultDownloadDir(), version)
-	if tok, err := server.LoadOrCreateToken(filepath.Join(confDir, "lanjut", "extension-token")); err != nil {
+	if tok, err := server.LoadOrCreateToken(filepath.Join(confDir, "keepload", "extension-token")); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: browser extension disabled:", err)
 	} else {
 		api.SetExtensionToken(tok)
 	}
+	app := desktop.New(desktop.Options{
+		URL:        url,
+		ShowWindow: !*background,
+		Activity:   m.Activity,
+		PauseAll:   m.PauseAll,
+		ResumeAll:  m.ResumeAll,
+	})
+	api.SetDesktop(app)
 	srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			app.Stop()
+		}
+	}()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
 		<-ctx.Done()
-		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shut)
+		app.Stop()
 	}()
 
-	fmt.Printf("lanjut %s is running at %s\nKeep this window open while downloading. Press Ctrl+C to stop (progress is saved).\n", version, url)
-	if !*noOpen {
-		openBrowser(url)
-	}
-	err = srv.Serve(ln)
-	fmt.Println("Saving progress…")
+	fmt.Printf("Keepload %s is running at %s\nPress Ctrl+C to stop (progress is saved).\n", version, url)
+	app.Run() // until the user quits from the tray, or Ctrl+C
+
+	shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shut)
 	m.Shutdown()
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
+	return nil
+}
+
+func showRunning(url string) {
+	c := http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Post(url+"/api/show", "application/json", strings.NewReader("{}"))
+	if err == nil {
+		resp.Body.Close()
 	}
-	return err
 }
 
 func alreadyRunning(url string) bool {
@@ -339,7 +363,7 @@ func alreadyRunning(url string) bool {
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-	return strings.Contains(string(b), `"lanjut"`)
+	return strings.Contains(string(b), `"keepload"`)
 }
 
 func defaultDownloadDir() string {
@@ -349,17 +373,4 @@ func defaultDownloadDir() string {
 		return wd
 	}
 	return filepath.Join(home, "Downloads")
-}
-
-func openBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		cmd = exec.Command("open", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	_ = cmd.Start()
 }

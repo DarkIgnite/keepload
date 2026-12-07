@@ -11,7 +11,7 @@ import (
 )
 
 // TokenHeader carries the pairing token from the browser extension.
-const TokenHeader = "X-Lanjut-Token"
+const TokenHeader = "X-Keepload-Token"
 
 // LoadOrCreateToken returns the extension pairing token stored at path,
 // creating a new random one the first time. The file is readable only by

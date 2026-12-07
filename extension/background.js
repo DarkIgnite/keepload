@@ -2,16 +2,17 @@
 
 importScripts("common.js");
 
-const MENU_ID = "lanjut-download";
+const MENU_ID = "keepload-download";
 
 chrome.runtime.onInstalled.addListener((details) => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_ID,
-      title: "Download with lanjut",
+      title: "Download with Keepload",
       contexts: ["link", "video", "audio"],
     });
   });
+  // First install: open the setup page, which connects to Keepload.
   if (details.reason === "install") chrome.runtime.openOptionsPage();
 });
 
@@ -19,17 +20,29 @@ chrome.contextMenus.onClicked.addListener((info) => {
   if (info.menuItemId !== MENU_ID) return;
   const url = info.linkUrl || info.srcUrl;
   if (!url) return;
-  send(url, info.frameUrl || info.pageUrl).catch((err) => notify("lanjut", err.message));
+  send(url, info.frameUrl || info.pageUrl).catch((err) => notify("Keepload", err.message));
 });
 
+// The toolbar button brings the Keepload window to the front.
 chrome.action.onClicked.addListener(async () => {
   const s = await getSettings();
-  chrome.tabs.create({ url: serverBase(s) + "/" });
+  if (!s.token) return chrome.runtime.openOptionsPage();
+  try {
+    const res = await fetch(serverBase(s) + "/api/show", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Keepload-Token": s.token },
+      body: "{}",
+    });
+    if (res.status === 403) return chrome.runtime.openOptionsPage();
+    if (!res.ok) chrome.tabs.create({ url: serverBase(s) + "/" });
+  } catch {
+    notify("Keepload", NOT_RUNNING);
+  }
 });
 
-// Catch big browser downloads, IDM style: cancel the browser's copy and hand
-// the link to lanjut. Downloads we started ourselves (the fallback below) are
-// left alone.
+// Catch browser downloads, IDM style: cancel the browser's copy and hand the
+// link to Keepload. Downloads this extension started itself (the fallback
+// below) are left alone.
 chrome.downloads.onCreated.addListener(async (item) => {
   const s = await getSettings();
   if (!s.intercept || !s.token) return;
@@ -38,8 +51,11 @@ chrome.downloads.onCreated.addListener(async (item) => {
   const url = item.finalUrl || item.url;
   if (!/^https?:/i.test(url)) return; // blob:, data:, file: stay in the browser
   const size = item.totalBytes > 0 ? item.totalBytes : item.fileSize;
-  // Without a known size we cannot tell whether it is big; let the browser keep it.
-  if (!(size > 0) || size < Number(s.minSizeMB) * 1024 * 1024) return;
+  if (size > 0) {
+    if (size < Number(s.minSizeMB) * 1024 * 1024) return;
+  } else if (!s.catchUnknown) {
+    return;
+  }
 
   try {
     await chrome.downloads.cancel(item.id);
@@ -49,18 +65,18 @@ chrome.downloads.onCreated.addListener(async (item) => {
   try {
     await send(url, item.referrer, s);
   } catch (err) {
-    notify("lanjut could not take this download", err.message + "\nThe browser will download it instead.");
+    notify("Keepload could not take this download", err.message + "\nThe browser will download it instead.");
     chrome.downloads.download({ url: item.url });
   }
 });
 
-// send hands url to lanjut with the cookies, Referer and User-Agent the
+// send hands url to Keepload with the cookies, Referer and User-Agent the
 // browser would use, so downloads that need a login work there too.
 async function send(url, pageUrl, s) {
   s = s || (await getSettings());
   if (!s.token) {
     chrome.runtime.openOptionsPage();
-    throw new Error("Pair the extension with lanjut first: paste the pairing code from lanjut's “Browser extension” section.");
+    throw new Error("Connect this browser to Keepload first.");
   }
 
   const headers = { "User-Agent": navigator.userAgent };
@@ -77,18 +93,22 @@ async function send(url, pageUrl, s) {
   try {
     res = await fetch(serverBase(s) + "/api/downloads", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Lanjut-Token": s.token },
+      headers: { "Content-Type": "application/json", "X-Keepload-Token": s.token },
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("lanjut is not running. Start lanjut and try again.");
+    throw new Error(NOT_RUNNING);
   }
   const data = await res.json().catch(() => ({}));
-  if (res.status === 403) throw new Error("lanjut refused the pairing code. Copy it again from lanjut's “Browser extension” section.");
+  if (res.status === 403) {
+    await chrome.storage.local.set({ token: "" });
+    chrome.runtime.openOptionsPage();
+    throw new Error("Keepload no longer trusts this browser. Click Connect to pair again.");
+  }
   if (!res.ok) throw new Error(data.error || res.statusText);
 
   const name = (data.path || "").split(/[\\/]/).pop() || url;
-  notify("Downloading with lanjut", name);
+  notify("Downloading with Keepload", name);
   return data;
 }
 

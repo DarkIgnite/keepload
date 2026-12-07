@@ -19,16 +19,25 @@ jobs:
       - run: go test -count=1 ./...
       - name: Build
         run: |
+          set -e
+          V="$GITHUB_REF_NAME"
+          LD="-s -w -X main.version=$V"
           mkdir dist
-          for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
-            os=${target%/*}; arch=${target#*/}; ext=""
-            [ "$os" = windows ] && ext=.exe
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
-              -o "dist/lanjut-${GITHUB_REF_NAME}-${os}-${arch}${ext}" .
+          for arch in amd64 arm64; do
+            # The app (no console window) and a console build for the terminal.
+            CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -ldflags "$LD -H=windowsgui" \
+              -o "dist/keepload-$V-windows-$arch.exe" .
+            CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -ldflags "$LD" \
+              -o "dist/keepload-cli-$V-windows-$arch.exe" .
           done
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os=${target%/*}; arch=${target#*/}
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LD" \
+              -o "dist/keepload-$V-$os-$arch" .
+          done
+          (cd extension && zip -qr "../dist/keepload-extension-$V.zip" .)
           cd dist && sha256sum * > SHA256SUMS
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Keepload $GITHUB_REF_NAME" --generate-notes

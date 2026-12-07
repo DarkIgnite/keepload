@@ -17,7 +17,7 @@ const stateVersion = 1
 // File name suffixes next to the final path.
 const (
 	PartSuffix  = ".part"
-	StateSuffix = ".lanjut"
+	StateSuffix = ".keepload"
 )
 
 // Segment is one byte range of the file. [Start, End) is the range,
@@ -34,7 +34,7 @@ type Segment struct {
 func (s *Segment) complete() bool { return s.End >= 0 && s.Pos >= s.End }
 
 // State is everything needed to continue a download after a restart. It is
-// written next to the partial file as <name>.lanjut.
+// written next to the partial file as <name>.keepload.
 type State struct {
 	Version      int         `json:"version"`
 	URL          string      `json:"url"`
@@ -147,7 +147,7 @@ func readState(path string) (*State, error) {
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
 	if st.Version != stateVersion {
-		return nil, fmt.Errorf("%s was written by an incompatible version of lanjut", path)
+		return nil, fmt.Errorf("%s was written by an incompatible version of keepload", path)
 	}
 	for _, seg := range st.Segments {
 		if seg.Pos < seg.Start || (seg.End >= 0 && (seg.Pos > seg.End || seg.Start > seg.End)) {

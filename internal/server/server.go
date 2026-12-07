@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ryanfadhila/lanjut/internal/curlimport"
-	"github.com/ryanfadhila/lanjut/internal/engine"
-	"github.com/ryanfadhila/lanjut/internal/manager"
+	"github.com/DarkIgnite/keepload/internal/curlimport"
+	"github.com/DarkIgnite/keepload/internal/engine"
+	"github.com/DarkIgnite/keepload/internal/manager"
 )
 
 //go:embed web
@@ -29,16 +29,28 @@ type Server struct {
 	defaultDir string
 	version    string
 	token      string // pairing token for the browser extension; "" disables it
+	desktop    Desktop
+	pair       pairings
+}
+
+// Desktop is the native side of the app, when there is one: its window and
+// the file manager.
+type Desktop interface {
+	Show()                    // bring the Keepload window to the front
+	Reveal(path string) error // show a file in the file manager
 }
 
 // New returns a server for m. defaultDir is where downloads go unless the
 // user picks another folder.
 func New(m *manager.Manager, defaultDir, version string) *Server {
-	return &Server{m: m, defaultDir: defaultDir, version: version}
+	return &Server{m: m, defaultDir: defaultDir, version: version, pair: pairings{reqs: map[string]*pairRequest{}}}
 }
 
+// SetDesktop connects the API to the app window.
+func (s *Server) SetDesktop(d Desktop) { s.desktop = d }
+
 // SetExtensionToken enables the browser extension: requests that carry this
-// token in the X-Lanjut-Token header may use the API from the extension's
+// token in the X-Keepload-Token header may use the API from the extension's
 // own origin.
 func (s *Server) SetExtensionToken(tok string) { s.token = tok }
 
@@ -48,10 +60,47 @@ func (s *Server) Handler() http.Handler {
 	web, _ := fs.Sub(webFiles, "web")
 	mux.Handle("GET /", http.FileServerFS(web))
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"app": "lanjut", "version": s.version})
+		writeJSON(w, http.StatusOK, map[string]string{"app": "keepload", "version": s.version})
 	})
 	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"default_dir": s.defaultDir, "version": s.version})
+		writeJSON(w, http.StatusOK, map[string]any{"default_dir": s.defaultDir, "version": s.version, "desktop": s.desktop != nil})
+	})
+	mux.HandleFunc("POST /api/show", func(w http.ResponseWriter, r *http.Request) {
+		if s.desktop == nil {
+			writeError(w, http.StatusNotFound, errors.New("no app window"))
+			return
+		}
+		s.desktop.Show()
+		reply(w, nil)
+	})
+	mux.HandleFunc("POST /api/pair", s.pairStart)
+	mux.HandleFunc("GET /api/pair", s.pairList)
+	mux.HandleFunc("GET /api/pair/{id}", s.pairStatus)
+	mux.HandleFunc("POST /api/pair/{id}/approve", s.pairDecide(true))
+	mux.HandleFunc("POST /api/pair/{id}/deny", s.pairDecide(false))
+	mux.HandleFunc("POST /api/pause-all", func(w http.ResponseWriter, r *http.Request) {
+		s.m.PauseAll()
+		reply(w, nil)
+	})
+	mux.HandleFunc("POST /api/resume-all", func(w http.ResponseWriter, r *http.Request) {
+		s.m.ResumeAll()
+		reply(w, nil)
+	})
+	mux.HandleFunc("POST /api/downloads/{id}/reveal", func(w http.ResponseWriter, r *http.Request) {
+		if s.desktop == nil {
+			writeError(w, http.StatusNotFound, errors.New("no app window"))
+			return
+		}
+		v, err := s.m.Get(r.PathValue("id"))
+		if err != nil {
+			writeError(w, http.StatusNotFound, err)
+			return
+		}
+		path := v.Path
+		if !v.Done {
+			path += engine.PartSuffix
+		}
+		reply(w, s.desktop.Reveal(path))
 	})
 	mux.HandleFunc("GET /api/extension/token", s.extensionToken)
 	mux.HandleFunc("GET /api/downloads", func(w http.ResponseWriter, r *http.Request) {
@@ -210,11 +259,14 @@ func (s *Server) guard(next http.Handler) http.Handler {
 				return
 			}
 		} else if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
+			origin := r.Header.Get("Origin")
+			// An extension may ask to pair; the user then has to allow it.
+			pairing := r.Method == http.MethodPost && r.URL.Path == "/api/pair" && isExtensionOrigin(origin)
+			if origin != "" && origin != "http://"+r.Host && !pairing {
 				http.Error(w, "forbidden origin", http.StatusForbidden)
 				return
 			}
-			if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			if r.Header.Get("Sec-Fetch-Site") == "cross-site" && !pairing {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}

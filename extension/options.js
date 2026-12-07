@@ -1,55 +1,76 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+const fields = ["intercept", "minSizeMB", "catchUnknown", "dir", "connections", "server", "token"];
 
 function read() {
   return {
-    token: $("token").value.trim(),
-    server: $("server").value.trim() || DEFAULTS.server,
     intercept: $("intercept").checked,
-    minSizeMB: Math.max(1, Number($("minSizeMB").value) || DEFAULTS.minSizeMB),
+    minSizeMB: Math.max(0, Number($("minSizeMB").value) || 0),
+    catchUnknown: $("catchUnknown").checked,
     dir: $("dir").value.trim(),
     connections: Number($("connections").value) || 0,
+    server: $("server").value.trim() || DEFAULTS.server,
+    token: $("token").value.trim(),
   };
 }
 
-function status(text, cls) {
-  $("status").textContent = text;
-  $("status").className = cls || "";
+function show(state, text, help, cls) {
+  $("state").textContent = text;
+  $("state").className = cls || "";
+  $("help").textContent = help || "";
+  $("connect").hidden = state === "ok";
 }
 
-async function test() {
-  const s = read();
-  if (!s.token) return status("Paste the pairing code first.", "bad");
-  status("Checking…");
-  try {
-    // A wrong code is refused by lanjut even for this harmless request.
-    const res = await fetch(serverBase(s) + "/api/ping", { headers: { "X-Lanjut-Token": s.token } });
-    if (res.status === 403) return status("lanjut refused this pairing code.", "bad");
-    const data = await res.json();
-    if (data.app !== "lanjut") throw new Error();
-    status(`Connected to lanjut ${data.version}.`, "ok");
-  } catch {
-    status("Could not reach lanjut at " + serverBase(s) + ". Is it running?", "bad");
+async function check() {
+  switch (await ping()) {
+    case "ok":
+      return show("ok", "✓ Connected to Keepload", "Downloads you start in this browser go to Keepload.", "ok");
+    case "unpaired":
+      return show("unpaired", "Not connected yet", "Click Connect, then click Allow in the Keepload window.");
+    default:
+      return show("offline", "Keepload is not running", "Open the Keepload app, then click Connect.", "bad");
   }
 }
 
-$("save").addEventListener("click", async () => {
-  const s = read();
-  await chrome.storage.local.set(s);
-  $("minSizeMB").value = s.minSizeMB;
+async function connect() {
+  const btn = $("connect");
+  btn.disabled = true;
+  try {
+    await pair(() => show("waiting", "Waiting for you in Keepload…", "Switch to the Keepload window and click Allow."));
+    const s = await getSettings();
+    $("token").value = s.token;
+    await check();
+  } catch (err) {
+    show("error", err.message, "", "bad");
+  }
+  btn.disabled = false;
+}
+
+// Settings save as soon as they change.
+async function save() {
+  await chrome.storage.local.set(read());
   $("saved").textContent = "Saved.";
-  setTimeout(() => { $("saved").textContent = ""; }, 1500);
-  if (s.token) test();
+  clearTimeout(save.t);
+  save.t = setTimeout(() => { $("saved").textContent = ""; }, 1200);
+}
+
+$("connect").addEventListener("click", connect);
+for (const id of fields) $(id).addEventListener("change", async () => {
+  await save();
+  if (id === "token" || id === "server") check();
 });
-$("test").addEventListener("click", test);
 
 (async () => {
   const s = await getSettings();
-  $("token").value = s.token;
-  $("server").value = s.server;
   $("intercept").checked = s.intercept;
   $("minSizeMB").value = s.minSizeMB;
+  $("catchUnknown").checked = s.catchUnknown;
   $("dir").value = s.dir;
   $("connections").value = String(s.connections || 0);
+  $("server").value = s.server;
+  $("token").value = s.token;
+  await check();
+  // Fresh install: start connecting right away if Keepload is open.
+  if (!s.token && $("state").textContent === "Not connected yet") connect();
 })();

@@ -54,7 +54,7 @@ func (c *Config) defaults() {
 		c.BackoffMax = 10 * time.Second
 	}
 	if c.UserAgent == "" {
-		c.UserAgent = "lanjut"
+		c.UserAgent = "keepload"
 	}
 	if c.Client == nil {
 		c.Client = DefaultClient()
@@ -191,7 +191,7 @@ func Open(ctx context.Context, req Request, cfg Config) (*Download, error) {
 	return d, d.save()
 }
 
-// Load reopens a download from its .lanjut state file without contacting
+// Load reopens a download from its .keepload state file without contacting
 // the server.
 func Load(statePath string, cfg Config) (*Download, error) {
 	cfg.defaults()
@@ -209,7 +209,7 @@ func Load(statePath string, cfg Config) (*Download, error) {
 // Path is where the finished file will be.
 func (d *Download) Path() string { d.mu.Lock(); defer d.mu.Unlock(); return d.path }
 
-// StatePath is the .lanjut file holding the progress.
+// StatePath is the .keepload file holding the progress.
 func (d *Download) StatePath() string { return d.Path() + StateSuffix }
 
 func (d *Download) partPath() string { return d.Path() + PartSuffix }
